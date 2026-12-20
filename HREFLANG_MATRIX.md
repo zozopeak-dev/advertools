@@ -1,6 +1,6 @@
 # SEO Hreflang Matrix
 
-Audit alternate-language HTML declarations from saved Advertools crawls. Check declarations against the supplied target captures, including multiple regional hosts, with no network calls during the audit. It reports missing self tags, conflicting locales, invalid URL forms, observed non-200 responses, canonical conflicts and incorrect or absent return links. An unobserved URL is a warning, not evidence of a broken live page.
+Audit alternate-language HTML declarations from saved Advertools crawls. Check declarations against the supplied target captures, including multiple regional hosts, with no network calls during the audit. It reports missing self tags, conflicting locales, invalid URL forms, observed non-200 responses, canonical conflicts and incorrect or absent return links. An unobserved URL is a warning, not evidence of a broken live page. A fallback-only `x-default` tag is not a valid substitute for a matching return tag when a language-specific self tag exists. An invalid canonical produces a finding without discarding other pages.
 
 ## Capture paired link tags
 

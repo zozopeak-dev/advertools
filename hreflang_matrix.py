@@ -72,7 +72,8 @@ def load(paths):
                     hint=data.get('canonical'); canon=''
                     if hint:
                         if not isinstance(hint,str):raise ValueError('canonical must be a URL string')
-                        canon=url(urljoin(key,hint)) if '@@' not in hint else None
+                        try:canon=url(urljoin(key,hint)) if '@@' not in hint else None
+                        except ValueError:canon=None
                     rows[key]={'status':data['status'],'canonical':canon,'tags':parsed}
                 except (ValueError,TypeError) as err:raise ValueError(f'{path.name}, row {n}: {err}') from err
     if not any_capture:raise ValueError('No paired HTML tags found. Re-export with the documented hreflang_nodes selector; do not pair the two default alt_* columns.')
@@ -101,6 +102,7 @@ def audit(rows,strict=False):
     relations=[]
     for u,source in sorted(mapped.items()):
         source_self={k for k,v in source.items() if v=={u}}
+        return_locales=source_self-{'x-default'} or source_self
         for tag,dests in sorted(source.items()):
             for v in sorted(dests):
                 state='self' if u==v else 'reciprocal'; target=rows.get(v)
@@ -118,7 +120,7 @@ def audit(rows,strict=False):
                         state='locale mismatch';add('target_self_locale','blocker',u,tag,v,'The target does not declare itself with this locale.')
                     if not backs:
                         state='no return link';add('no_return_link','blocker',u,tag,v,'Target has no unambiguous alternate link back to the source.')
-                    elif source_self and not (source_self & backs):
+                    elif return_locales and not (return_locales & backs):
                         state='wrong return locale';add('return_locale_mismatch','blocker',u,tag,v,'Target returns to this URL under a different locale from the source self declaration.')
                 relations.append({'source':u,'locale':tag,'target':v,'state':state})
     issues.sort(key=lambda r:(r['level'],r['source'],r['locale'],r['code'],r['target']))

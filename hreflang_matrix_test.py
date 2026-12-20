@@ -50,6 +50,19 @@ class Matrix(unittest.TestCase):
         self.assertTrue(loose['passed']);self.assertFalse(strict['passed']);self.assertEqual(loose['blockers'],0)
     def test_conflicts_and_repeated_codes(self):
         r=self.result([row(EN,[('en',EN),('en',EN),('EN',AR)]),row(AR,[('ar','path')])]);self.assertTrue({'conflicting_locale','duplicate_declaration','missing_self','invalid_url'}<={i['code'] for i in r['issues']})
+    def test_x_default_does_not_substitute_for_a_language_return(self):
+        r=self.result([row(EN,[('en',EN),('x-default',EN),('ar',AR)]),
+                       row(AR,[('ar',AR),('x-default',EN)])])
+        self.assertFalse(r['passed']);self.assertIn('return_locale_mismatch',{x['code'] for x in r['issues']})
+        same_default=self.result([row(EN,[('x-default',EN),('ar',AR)]),row(AR,[('ar',AR),('x-default',EN)])])
+        self.assertTrue(same_default['passed'])
+
+    def test_malformed_canonical_is_reported_without_dropping_the_crawl(self):
+        r=self.result([row(EN,[('en',EN),('ar',AR)]),
+                       row(AR,[('ar',AR),('en',EN)],canonical='http://[broken')])
+        self.assertEqual(r['captured_pages'],2)
+        self.assertTrue({'target_canonical','source_canonical'}<={x['code'] for x in r['issues']})
+
     def test_refuses_output_overwrite_or_duplicate_capture(self):
         p=save(self.work/'only.jsonl',[row(EN,[('en',EN)])]);data=p.read_bytes()
         with self.assertRaises(SystemExit) as e:main([str(p),'--json',str(p)])
