@@ -161,6 +161,18 @@ def audit(directory, origin, crawl=None):
 
     titles, inbound = defaultdict(list), defaultdict(set)
     for url, page in pages.items():
+        document_url = origin + url
+        base = document_url
+        if page.base is not None:
+            try:
+                candidate = urljoin(document_url, page.base)
+                parsed_base = urlsplit(candidate)
+                if parsed_base.scheme not in {'http', 'https'} or not parsed_base.hostname:
+                    raise ValueError('unsupported base URL')
+                parsed_base.port
+                base = candidate
+            except ValueError:
+                emit('blocker', 'invalid-base', url, 'The document base URL is invalid. Other relative links were checked against the page URL.')
         title = ' '.join(''.join(page.title).split())
         if not page.noindex:
             if not title:
@@ -174,12 +186,11 @@ def audit(directory, origin, crawl=None):
         elif not page.canon and not page.noindex:
             emit('warning', 'missing-canonical', url, 'Indexable page has no canonical tag.')
         elif page.canon:
-            dest = target(origin, origin + url, page.canon[0]) if page.canon[0] else None
+            dest = target(origin, base, page.canon[0]) if page.canon[0] else None
             if not dest or dest[1] or canonical_path(dest[0]) not in pages:
                 emit('blocker', 'canonical-target', url, 'Canonical is empty, off-site, fragment-based or missing in the build.')
             elif sitemap_paths and url in sitemap_paths and dest[0] != url:
                 emit('blocker', 'canonical-sitemap-conflict', url, f'Sitemap lists this page but canonical points to {dest[0]}.')
-        base = urljoin(origin + url, page.base or '')
         for ref in page.links:
             link = target(origin, base, ref)
             if not link:

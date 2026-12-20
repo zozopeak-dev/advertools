@@ -11,7 +11,7 @@ python seo_release_audit.py dist --origin https://example.com \
 
 The `--crawl` input is optional. Pass an existing Advertools `crawl` output file with a `url` string and integer `status` per JSON line. The audit ignores crawl rows for other origins. A previously healthy URL missing from the new build is flagged so you can review planned redirects instead of accidentally losing the page. Open `audit.html` directly in a browser.
 
-The gate looks for broken same-origin links, missing anchors, canonical conflicts, sitemap URLs without a build page, indexed URLs marked `noindex`, missing and duplicate titles, and indexable pages with no links from other documents. Check severity, path and explanation in the HTML report. The regular output is machine-readable JSON; use `--fail-on warning` if you want warnings to stop deployment too.
+The gate looks for broken same-origin links, missing anchors, canonical conflicts, sitemap URLs without a build page, indexed URLs marked `noindex`, missing and duplicate titles, and indexable pages with no links from other documents. Relative links and canonicals use the document base URL, and invalid bases are flagged without skipping the rest of the page. Check severity, path and explanation in the HTML report. The regular output is machine-readable JSON; use `--fail-on warning` if you want warnings to stop deployment too.
 
 ## Gate on regressions
 

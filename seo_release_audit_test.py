@@ -116,6 +116,21 @@ class ReleaseAudit(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'integer status'):
             audit(root,ORIGIN,crawl)
 
+    def test_relative_canonical_uses_document_base(self):
+        root = fixture(self.root,'build')
+        doc = root/'guides/index.html'
+        doc.write_text(doc.read_text().replace('<head>', '<head><base href="/returns/">').replace(ORIGIN+'/guides/', './'))
+        found = audit(root,ORIGIN)['issues']
+        self.assertTrue(any(i['code']=='canonical-sitemap-conflict' and i['page']=='/guides/' and '/returns/' in i['detail'] for i in found))
+
+    def test_invalid_base_keeps_other_checks_running(self):
+        root = fixture(self.root,'build')
+        doc = root/'guides/index.html'
+        doc.write_text(doc.read_text().replace('<head>', '<head><base href="https://[">').replace('</body>', '<a href="./missing.html">Missing</a></body>'))
+        found = audit(root,ORIGIN)['issues']
+        self.assertTrue(any(i['code']=='invalid-base' for i in found))
+        self.assertTrue(any(i['code']=='broken-link' and '/guides/missing.html' in i['detail'] for i in found))
+
     def test_rejects_symlink_outside_build(self):
         root = fixture(self.root,'build')
         outside = self.root/'outside.html'; outside.write_text('<title>outside</title>')
