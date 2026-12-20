@@ -41,7 +41,7 @@ def directive(row):
     raw=[]
     for name,value in row.items():
         lower=name.casefold().replace('_','-')
-        if lower in {'meta-robots','meta-googlebot','robots'} or lower.endswith('x-robots-tag'):
+        if lower in {'meta-robots','meta-googlebot','robots','resp-headers-x-robots-tag','x-robots-tag'}:
             raw.extend(str(cell).casefold() for cell in seq(value))
     return set(re.findall('[a-z]+',' '.join(raw)))
 
@@ -63,8 +63,10 @@ def read_crawl(path,origin):
                 if u in pages or len(pages)>=10_000:raise ValueError('duplicate response URL or crawl exceeds 10,000 unique pages')
                 flags=directive(x); candidates=seq(x.get('canonical'))
                 canonical=all(normal(c,u)==u for c in candidates)
-                content=next((v.casefold() for k,v in x.items() if k.casefold().replace('_','-').endswith('content-type') and isinstance(v,str)), '')
-                eligible=x['status']==200 and not ({'noindex','none'}&flags) and canonical and (not content or 'text/html' in content or 'application/xhtml+xml' in content)
+                fields={k.casefold().replace('_','-'):v for k,v in x.items()}
+                raw_type=fields.get('resp-headers-content-type',fields.get('content-type',''))
+                content=raw_type.partition(';')[0].strip().casefold() if isinstance(raw_type,str) else ''
+                eligible=x['status']==200 and not ({'noindex','none'}&flags) and canonical and content in ('','text/html','application/xhtml+xml')
                 raw_links=seq(x.get('links_url')); nofollows=seq(x.get('links_nofollow'))
                 flags_present='links_nofollow' in x and x['links_nofollow'] not in (None,'')
                 if flags_present and (len(raw_links)!=len(nofollows) or any(str(v).lower() not in ('true','false','1','0') for v in nofollows)):

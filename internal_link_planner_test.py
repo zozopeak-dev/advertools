@@ -66,6 +66,24 @@ class PlannerTests(unittest.TestCase):
         self.assertIsNone(normal('javascript:alert(1)',ROOT));self.assertIsNone(normal('https://user@trailfield.example/'))
         pages,_=self.read([row('','Entry',('/a?q=1',)),row('a?q=1','Item query'),row('a','Item without query')]);result=plan(pages,ROOT)
         self.assertEqual(result['reachable_count'],2);self.assertEqual(result['orphan_count'],1)
+    def test_eligibility_uses_response_not_request_headers(self):
+        rows=[row('', 'Entry', ('/page','/image','/blocked','/invalid')),
+              row('page','HTML content', **{'request_headers_content-type':'application/json',
+                  'request_headers_x-robots-tag':'noindex', 'resp_headers_content-type':'Text/HTML; charset=UTF-8'}),
+              row('image','Non-HTML response', **{'request_headers_content-type':'text/html',
+                  'resp_headers_content-type':'image/png'}),
+              row('blocked','Robots blocked', **{'resp_headers_x-robots-tag':'noindex'}),
+              row('invalid','Misleading subtype', **{'resp_headers_content-type':'application/not-text/html'})]
+        pages,_=self.read(rows)
+        self.assertEqual({url for url,page in pages.items() if page['eligible']}, {ROOT,ROOT+'page'})
+        self.assertEqual(plan(pages,ROOT)['reachable_count'],2)
+
+    def test_xhtml_and_response_header_precedence(self):
+        rows=[row('', 'Entry', ('/doc',)),row('doc','XHTML', **{'content_type':'application/json',
+              'RESP_HEADERS_CONTENT-TYPE':'Application/XHTML+XML; charset=UTF-8'})]
+        pages,_=self.read(rows)
+        self.assertEqual(plan(pages, ROOT)['reachable_count'],2)
+
     def test_absent_entry_and_output_overwrite_guard(self):
         crawl=capture(self.root/'crawl.jsonl',[row('alternate','No home')]);data=crawl.read_bytes()
         with self.assertRaises(SystemExit) as e:main([str(crawl),'--entry',ROOT,'--html',str(crawl)])
