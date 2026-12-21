@@ -48,6 +48,15 @@ class Pagination(unittest.TestCase):
             p=root/'after.json'; rows=json.loads(p.read_text());rows['chairs'][2]['html']='../other.html';p.write_text(json.dumps(rows))
             out=run(p)['chairs'];self.assertEqual(out['unknown_frontier'],[URLS[1]]);self.assertEqual(out['summary']['unknown_capture'],3)
 
+    def test_bad_targets_do_not_discard_other_valid_edges(self):
+        with TemporaryDirectory() as temp:
+            root=Path(temp);example(root)
+            (root/'verified-1.html').write_text('<a rel="next" href="http://[">Invalid</a><a rel="next" href="mailto:none@example.invalid">Nonweb</a><a rel="next" href="?page=2">Valid</a>')
+            out=run(root/'verified.json')['chairs']
+            self.assertEqual(out['known_reached'],4)
+            self.assertEqual(out['unknown_frontier'],[])
+            self.assertEqual(out['issues'],[dict(kind='invalid_next_target',source=URLS[0],count=2)])
+
     def test_cli_uses_local_html_and_preserves_query_links(self):
         with TemporaryDirectory() as temp:
             root=Path(temp);example(root)

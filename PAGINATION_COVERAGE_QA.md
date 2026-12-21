@@ -9,7 +9,7 @@ Compare known next-page links with an ordered page inventory. This offline Adver
 ]}
 ```
 
-Include one category inventory per key, first page first. Capture files must be UTF-8 under the manifest folder. Only saved status 200 with readable nonempty HTML counts as observed. Relative links are resolved in the context of the page and any `<base>`, fragments removed, and query strings retained. URLs in the inventory must use the exact resulting spelling. `repeated_target` just counts repeated markers (e.g. two identical top/bottom links); review whether it is intentional. Self, backward, outside-plan and skipped links are separate findings.
+Include one category inventory per key, first page first. Capture files must be UTF-8 under the manifest folder. Only saved status 200 with readable nonempty HTML counts as observed. Relative links are resolved in the context of the page and any `<base>`, fragments removed, and query strings retained. URLs in the inventory must use the exact resulting spelling. `repeated_target` just counts repeated markers (e.g. two identical top/bottom links); review whether it is intentional. Self, backward, outside-plan and skipped links are separate findings. Invalid or non-web next targets are counted as `invalid_next_target` without discarding valid links from the same page.
 
 `orphan_in_capture` means there was no path in this explicit next-link graph from the entry. If any reached page lacks a usable capture, unreached pages instead have `reachability_unknown` because a missing outgoing edge could connect them. A page can be reached by a link even if its own capture is unknown.
 

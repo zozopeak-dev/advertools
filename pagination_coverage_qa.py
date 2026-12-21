@@ -13,19 +13,28 @@ def parse_next(path, page):
     text=path.read_text(encoding='utf-8-sig')
     if not text.strip():raise ValueError('Empty capture')
     response=HtmlResponse(page,body=text.encode(),encoding='utf-8')
-    targets=[]
+    targets=[]; invalid=0
     for tag in response.css('a[href], link[href]'):
         attr=tag.attrib
         rel=attr.get('rel','').lower().split()
         if 'next' not in rel and 'data-pagination-next' not in attr:continue
         href=attr['href'].strip()
-        if href:targets.append(urldefrag(response.urljoin(href))[0])
-    return targets
+        try:
+            target=urldefrag(response.urljoin(href))[0] if href else ''
+            parsed=urlsplit(target)
+            if parsed.scheme not in ('http','https') or not parsed.hostname or parsed.username is not None:
+                raise ValueError('Not a web destination')
+            _=parsed.port
+        except ValueError:
+            invalid+=1;continue
+        targets.append(target)
+    return targets, invalid
 
 
-def identify(rows):
+def identify(rows, invalid_by_page=None):
     """Rows are ordered from the category entry. None means no usable outgoing evidence."""
     urls=[url for url,_ in rows]; positions={u:i for i,u in enumerate(urls)}; links=dict(rows)
+    invalid_by_page=invalid_by_page or {}
     issues=[]; reached={urls[0]}; pending=deque([urls[0]])
     while pending:
         src=pending.popleft()
@@ -37,6 +46,7 @@ def identify(rows):
     for i,(src,targets) in enumerate(rows):
         if targets is None:
             add('unknown_capture',src);continue
+        if invalid_by_page.get(src):add('invalid_next_target',src,count=invalid_by_page[src])
         expect=urls[i+1] if i+1<len(urls) else None
         if expect is not None and expect not in targets:add('missing_expected_next',src,target=expect)
         for target,count in sorted(Counter(targets).items()):
@@ -59,7 +69,7 @@ def run(manifest):
     result={}
     for category, pages in groups.items():
         if not isinstance(pages,list) or not pages or len(pages)>250:raise ValueError('Each category needs 1 to 250 ordered pages.')
-        seen=set();rows=[]
+        seen=set();rows=[];invalid_by_page={}
         for row in pages:
             if not isinstance(row,dict) or not isinstance(row.get('url'),str):raise ValueError('Each row needs a URL.')
             u=row['url']; p=urlsplit(u)
@@ -69,10 +79,10 @@ def run(manifest):
             try:
                 if row.get('status')==200 and isinstance(row.get('html'),str):
                     path=(manifest.parent/row['html']).resolve()
-                    if path.is_relative_to(manifest.parent):targets=parse_next(path,u)
+                    if path.is_relative_to(manifest.parent):targets,invalid_by_page[u]=parse_next(path,u)
             except (ValueError,OSError,UnicodeError):pass
             rows.append((u,targets))
-        result[category]=identify(rows)
+        result[category]=identify(rows,invalid_by_page)
     return result
 
 
