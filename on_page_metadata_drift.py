@@ -41,7 +41,7 @@ def normalize(value):
     if value is None: return ()
     if not isinstance(value,str): raise ValueError('title, meta_desc and h1 must be Advertools strings or null')
     values=[' '.join(unicodedata.normalize('NFC',part).split()) for part in value.split('@@')]
-    return tuple(part for part in values if part)
+    return tuple(values) if any(values) else ()
 
 
 def template(url, rules):
@@ -87,7 +87,7 @@ def compare(before, after, rules=None, exclude=None):
             if not now:
                 emit('missing',u,f,old,now,'newly missing' if old else 'missing in current crawl')
             elif len(now)>1:
-                emit('multiple',u,f,old,now,'Advertools joined multiple tag values')
+                emit('multiple',u,f,old,now,'Advertools joined multiple tag values, including blank positions if present')
             elif old is not None and old!=now:
                 emit('changed',u,f,old,now,'filled' if not old else '')
     old_group,new_group=duplicates(before,exclude),duplicates(after,exclude)
@@ -105,7 +105,7 @@ def compare(before, after, rules=None, exclude=None):
 
 def html_report(data):
     html=lambda value: escape(str(value))
-    display=lambda val: ' · '.join(val) if isinstance(val,(list,tuple)) else '' if val is None else str(val)
+    display=lambda val: ' · '.join(part if part else '[blank]' for part in val) if isinstance(val,(list,tuple)) else '' if val is None else str(val)
     row=lambda *values: '<tr>'+''.join('<td>'+html(display(v))+'</td>' for v in values)+'</tr>'
     table=lambda headers,rows: '<section><table><thead><tr>'+''.join('<th>'+html(h)+'</th>' for h in headers)+'</tr></thead><tbody>'+rows+'</tbody></table></section>'
     label=lambda key: FIELDS.get(key,key)

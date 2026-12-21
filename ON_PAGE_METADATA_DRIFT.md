@@ -22,7 +22,7 @@ Optional `review.json`:
 }
 ```
 
-The longest complete path prefix wins. Unmatched URLs use `other`. Exclusions apply to the exact URL in both exports, including query if present; unknown exclusion URLs and repeated URL rows stop the comparison to prevent silent misgrouping. Matching does not discard query strings or merge trailing-slash variants. Metadata drift comparison preserves case but ignores whitespace and equivalent Unicode composition. Duplicate comparison ignores case and groups within each field only. Only single, nonempty values enter duplicate groups; Advertools' `@@` delimiter marks multi-tag cases. A wholly unobserved field is called out so an incomplete crawl capture is not mistaken for a site-wide regression.
+The longest complete path prefix wins. Unmatched URLs use `other`. Exclusions apply to the exact URL in both exports, including query if present; unknown exclusion URLs and repeated URL rows stop the comparison to prevent silent misgrouping. Matching does not discard query strings or merge trailing-slash variants. Metadata drift comparison preserves case but ignores whitespace and equivalent Unicode composition. Duplicate comparison ignores case and groups within each field only. Only single, nonempty values enter duplicate groups; Advertools' `@@` delimiter marks multi-tag cases. A blank position alongside a populated tag remains visible as `[blank]`; all-blank fields are still classified as missing. A wholly unobserved field is called out so an incomplete crawl capture is not mistaken for a site-wide regression.
 
 ## Reproduce the offline trial
 

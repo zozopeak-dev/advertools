@@ -91,6 +91,24 @@ class Drift(unittest.TestCase):
                 write(p,rows)
                 with self.assertRaises(ValueError):load(p)
         with self.assertRaises(ValueError):compare({}, {},exclude={ROOT+'/typo':'excluded'})
+    def test_blank_duplicate_position_is_not_discarded(self):
+        from advertools.spider import SEOSitemapSpider
+        from scrapy import Request
+        from scrapy.http import HtmlResponse
+        u=ROOT+'/products/heron'; request=Request(u)
+        spider=SEOSitemapSpider(ROOT,'False','fixture.invalid','None','None','None','None','{}','{}','{}','None','None')
+        def crawl(body):
+            row=next(spider.parse(HtmlResponse(u,request=request,body=body,encoding='utf-8')))
+            return {u:(200,{name:normalize(row.get(name)) for name in FIELDS})}
+        a=crawl(b'<title>Heron lamp</title><h1>Heron lamp</h1>')
+        b=crawl(b'<title>Heron lamp</title><title> </title><h1>Heron lamp</h1>')
+        data=compare(a,b)
+        issue=[r for r in data['events'] if r['field']=='title']
+        self.assertEqual([(r['kind'],r['after']) for r in issue],[('multiple',('Heron lamp',''))])
+        self.assertEqual(normalize(' @@ '),())
+        from on_page_metadata_drift import html_report
+        self.assertIn('Heron lamp · [blank]',html_report(data))
+
     def test_absent_field_warns_and_html_escapes(self):
         u=ROOT+'/bad'; a={u:(200,{'title':('<script>alert(1)</script>',),'meta_desc':(), 'h1':('H',)})}
         data=compare(a,a,exclude={u:'<img src=x onerror=alert(1)>'})
