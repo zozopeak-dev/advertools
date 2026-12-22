@@ -46,6 +46,28 @@ class AltDelta(unittest.TestCase):
             self.assertNotIn('changes',out['pages'][1]);self.assertEqual(out['pages'][1]['unknown']['after'],'saved status is not 200')
             (Path(t)/'after.html').unlink();self.assertEqual(run(manifest)['pages'][0]['unknown']['after'],'HTML could not be read')
 
+    def test_malformed_image_keeps_valid_neighbor_and_page_comparable(self):
+        with TemporaryDirectory() as t:
+            root = Path(t)
+            manifest = example(root)
+            with (root/'after.html').open('a', encoding='utf-8') as file:
+                file.write('<img src="https://[invalid/image.png" alt="">')
+            audited = run(manifest)
+            page = audited['pages'][0]
+            self.assertNotIn('unknown', page)
+            self.assertEqual(audited['templates']['product']['comparable_pages'], 1)
+            self.assertEqual(page['invalid_asset_urls'], {'before': 0, 'after': 1})
+            self.assertEqual(next(r for r in page['changes'] if r['key'] == 'hero')['change'], 'regression')
+            self.assertEqual(next(r for r in page['changes'] if r['key_type'] == 'unidentified')['change'], 'ambiguous_match')
+
+    def test_malformed_asset_can_use_marker_but_data_uri_is_not_an_error(self):
+        before = read('<img id="tile" src="/hero.png" alt="Window">')
+        after = read('<img id="tile" src="https://catalog.example:99999/x"><img src="data:image/png;base64,NONE" alt="">')
+        self.assertEqual(after[0]['asset_issue'], 'malformed_url')
+        self.assertNotIn('asset_issue', after[1])
+        tile = next(row for row in compare(before, after) if row['key'] == 'tile')
+        self.assertEqual(tile['change'], 'regression')
+
     def test_cli_summary_for_local_snapshots(self):
         with TemporaryDirectory() as t:
             manifest=example(Path(t));cli=Path(__file__).with_name('image_alt_coverage_delta.py')

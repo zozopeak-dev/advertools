@@ -18,12 +18,26 @@ def inventory(response):
     for node in response.css('img'):
         a = node.attrib
         asset = (a.get('src') or a.get('data-src') or '').strip()
-        parsed = response.urljoin(asset) if asset else ''
-        asset = urldefrag(parsed)[0] if urlsplit(parsed).scheme in ('http', 'https') else ''
+        malformed = False
+        try:
+            parsed = response.urljoin(asset) if asset else ''
+            url = urlsplit(parsed)
+            if url.scheme in ('http', 'https'):
+                if not url.hostname:
+                    raise ValueError('HTTP image URL has no host')
+                url.port  # Reject an invalid or overflowing port before using the asset as a key.
+                asset = urldefrag(parsed)[0]
+            else:
+                asset = ''
+        except ValueError:
+            asset, malformed = '', True
         hint = a.get('role', '').strip().lower() in ('none', 'presentation') or a.get('aria-hidden', '').strip().lower() == 'true'
         text = a.get('alt')
         state = ('missing' if text is None else 'described' if text.strip() else 'decorative_hint' if hint else 'blank')
-        images.append({'key': (a.get('data-audit-key') or a.get('id') or '').strip(), 'asset': asset, 'alt': text, 'state': state})
+        image = {'key': (a.get('data-audit-key') or a.get('id') or '').strip(), 'asset': asset, 'alt': text, 'state': state}
+        if malformed:
+            image['asset_issue'] = 'malformed_url'
+        images.append(image)
     # Avoid occurrence/order-based matching when the same asset or ID is used more than once.
     return images
 
@@ -92,6 +106,9 @@ def run(manifest):
             stats['comparable_pages']+=1
             stats['before'].update(r['state'] for r in left); stats['after'].update(r['state'] for r in right)
             info['changes']=compare(left,right); stats['changes'].update(r['change'] for r in info['changes'])
+            invalid = {side: sum('asset_issue' in r for r in images) for side, images in [('before', left), ('after', right)]}
+            if any(invalid.values()):
+                info['invalid_asset_urls'] = invalid
         pages.append(info)
     for stats in templates.values():
         for side in ('before','after'):
