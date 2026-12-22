@@ -24,3 +24,5 @@ Example manifest (HTML paths are relative to the manifest and must stay within t
 A variant must match the exact URL, field, channel, current baseline and intended social title or description. Canonical Unicode equivalents and whitespace normalize; casing and punctuation are not ignored. Repeated identical declarations count as repeats, whereas non-identical copies or a blank mixed with a value are ambiguous. A missing or blank search baseline prevents evaluation of social differences. Capture failures (non-200, wrong media type, unreadable HTML, no explicit head, partial head) are separate unknowns, not missing declarations. This strict capture format intentionally does not infer missing `head` markup.
 
 `--fail-on-findings` exits 2 for ambiguity or an unapproved difference. Missing, blank and unknown states remain visible but do not set that exit code. Invalid manifests also exit 2, with diagnostics on standard error instead of a JSON report.
+
+Head declarations inside inert `<template>` content (including nested templates) are excluded. An unclosed template does not count as evidence that the active document head was complete.

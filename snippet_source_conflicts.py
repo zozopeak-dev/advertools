@@ -27,10 +27,16 @@ class Document(HTMLParser):
         self.in_head = False
         self.head_seen = False
         self.head_closed = False
+        self.template_depth = 0
         self.title: list[str] | None = None
         self.values: dict[tuple[str, str], list[str]] = defaultdict(list)
 
     def handle_starttag(self, tag, attrs):
+        if tag == "template" and self.in_head:
+            self.template_depth += 1
+            return
+        if self.template_depth:
+            return
         if tag == "head":
             self.head_seen = self.in_head = True
         if tag == "body":
@@ -46,7 +52,17 @@ class Document(HTMLParser):
             for key in sorted(keys & META.keys()):
                 self.values[META[key]].append(attributes.get("content") or "")
 
+    def handle_startendtag(self, tag, attrs):
+        if tag == "template":  # HTML templates are not void elements.
+            self.handle_starttag(tag, attrs)
+        else:
+            super().handle_startendtag(tag, attrs)
+
     def handle_endtag(self, tag):
+        if self.template_depth:
+            if tag == "template":
+                self.template_depth -= 1
+            return
         if tag in {"title", "head"} and self.title is not None:
             self.values[("search", "title")].append("".join(self.title))
             self.title = None
@@ -55,7 +71,7 @@ class Document(HTMLParser):
             self.head_closed = True
 
     def handle_data(self, data):
-        if self.title is not None:
+        if self.title is not None and not self.template_depth:
             self.title.append(data)
 
 

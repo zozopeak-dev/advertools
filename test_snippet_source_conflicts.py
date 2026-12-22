@@ -60,6 +60,23 @@ class SnippetTests(unittest.TestCase):
         with self.assertRaises(ValueError): review({"captures": [self.row, self.row]}, self.root)
         with self.assertRaises(ValueError): review({"captures": [self.row], "variants": [dict(url="x", field="title", channel="search", search="S", variant="V")]}, self.root)
 
+    def test_inert_nested_templates_do_not_count_or_end_head(self):
+        self.make('<title>Live</title><template><title>Prototype</title>'
+                  '<template/><meta property="og:title" content="Fake"></template>'
+                  '<body><meta name="twitter:description" content="Draft"></template>'
+                  '<meta property="og:title" content="Live">')
+        got = inspect_capture(self.row, self.root, set())
+        self.assertEqual(got['capture'], 'observed')
+        self.assertEqual(got['fields']['title']['search']['values'], ['Live'])
+        self.assertEqual(got['fields']['title']['og']['tag_count'], 1)
+        self.assertEqual(got['fields']['title']['og']['decision'], 'matches_search')
+        self.assertEqual(got['fields']['description']['twitter']['decision'], 'missing')
+
+    def test_incomplete_template_does_not_confirm_head(self):
+        self.make('<title>Live</title><template><meta name="description" content="Draft">')
+        got = inspect_capture(self.row, self.root, set())
+        self.assertEqual((got['capture'], got['reason']), ('unknown', 'incomplete_document_head'))
+
     def test_cli_replay_return_code_and_output(self):
         self.make('<title>S</title><meta property="og:title" content="Off-brand">')
         manifest = self.root / "manifest.json"
