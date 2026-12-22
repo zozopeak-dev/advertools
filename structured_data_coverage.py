@@ -138,11 +138,12 @@ def load(path,rules):
                 u=url(d.get('url'))
                 if not u or u in rows or len(rows)>=10_000:raise ValueError('Missing, repeated, invalid URL or crawl over 10,000 rows.')
                 if FIELD not in d and any(k.startswith('jsonld_') for k in d):raise ValueError('JSON-LD indicators found without schema_nodes. Re-export complete script elements.')
-                saw_scripts|=FIELD in d
+                captured=FIELD in d
+                saw_scripts|=captured
                 t=d.get('template') or ('/'+urlsplit(u).path.strip('/').split('/')[0]);
                 if not isinstance(t,str) or len(t)>120:raise ValueError('Template must be a short string.')
                 present,errors=page(d.get(FIELD,[]),rules)
-                rows[u]={'template':t,'present':present,'errors':errors,'status':d['status']}
+                rows[u]={'template':t,'present':present,'errors':errors,'status':d['status'],'captured':captured}
             except (ValueError,TypeError,RecursionError) as e:raise ValueError(f'{path.name}, row {n}: {e}') from e
     if not rows:raise ValueError(f'{path.name}: no usable rows.')
     if not saw_scripts:raise ValueError(f'{path.name}: no schema_nodes field. For a verified absence, include schema_nodes as an empty array in at least one row.')
@@ -158,6 +159,9 @@ def compare(baseline,current,rules,strict=False):
         if t!=b['template']:emit(u,t,'template_changed',f'Current template label is {b["template"]}. Grouped under baseline template.')
         if a['errors'] or b['errors']:emit(u,t,'parse_unknown',f'{a["errors"]} baseline and {b["errors"]} current script errors. Coverage change unknown.');continue
         if a['status']!=200 or b['status']!=200:emit(u,t,'http_excluded',f'Baseline HTTP {a["status"]}; current HTTP {b["status"]}. Not compared.');continue
+        if not a.get('captured',True) or not b.get('captured',True):
+            sides=' and '.join(side for side,r in (('baseline',a),('current',b)) if not r.get('captured',True))
+            emit(u,t,'capture_missing',f'JSON-LD capture field missing in {sides}. Coverage change unknown.');continue
         comp+=1
         for kind,fields in rules.items():
             aa=a['present'].get(kind);bb=b['present'].get(kind)
@@ -171,8 +175,8 @@ def compare(baseline,current,rules,strict=False):
                 elif aa['complete'] and not bb['complete']:emit(u,t,'cohesion_lost','No single current object contains all monitored fields.',kind)
             elif bb:emit(u,t,'type_added','New monitored type in the current capture.',kind)
     losses=sum(x['code'] in ('type_lost','field_lost','cohesion_lost') for x in findings)
-    unknowns=sum(x['code'] in ('parse_unknown','http_excluded') for x in findings)
-    rank={'type_lost':0,'field_lost':0,'cohesion_lost':0,'parse_unknown':1,'http_excluded':2,'template_changed':3,'type_added':4}
+    unknowns=sum(x['code'] in ('parse_unknown','http_excluded','capture_missing') for x in findings)
+    rank={'type_lost':0,'field_lost':0,'cohesion_lost':0,'parse_unknown':1,'http_excluded':2,'capture_missing':3,'template_changed':4,'type_added':5}
     return {'matched':len(matched),'compared':comp,'losses':losses,'excluded_pairs':unknowns,'baseline_only':sorted(baseline.keys()-matched),'current_only':sorted(current.keys()-matched),'baseline_script_errors':sum(x['errors'] for x in baseline.values()),'current_script_errors':sum(x['errors'] for x in current.values()),'matrix':[matrix[k] for k in sorted(matrix)],'findings':sorted(findings,key=lambda k:(rank[k['code']],k['url'],k['type'])),'passed':not (losses or (strict and (unknowns or not comp)))}
 
 
@@ -180,11 +184,11 @@ def render(r,limit):
     esc=lambda v:escape(str(v),quote=True)
     def tr(values):return '<tr>'+''.join(f'<td>{esc(v)}</td>' for v in values)+'</tr>'
     matrix=''.join(tr((x['template'],x['type'],x['compared'],f'{x["baseline_type"]} → {x["current_type"]}',f'{x["baseline_complete"]} → {x["current_complete"]}')) for x in r['matrix'][:limit]) or '<tr><td colspan="5">No clean matched URLs to compare.</td></tr>'
-    labels={'type_lost':'Type lost','field_lost':'Field lost','cohesion_lost':'Fields split across objects','parse_unknown':'Script parse error','http_excluded':'HTTP status excluded','template_changed':'Template changed','type_added':'Type added'}
+    labels={'type_lost':'Type lost','field_lost':'Field lost','cohesion_lost':'Fields split across objects','parse_unknown':'Script parse error','http_excluded':'HTTP status excluded','capture_missing':'Capture missing','template_changed':'Template changed','type_added':'Type added'}
     issues=''.join(tr((labels[x['code']],x['url'],x['type'],x['detail'])) for x in r['findings'][:limit]) or '<tr><td colspan="4">No changes found for the selected rules.</td></tr>'
     return f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SEO Structured Data Coverage</title><style>
 *{{box-sizing:border-box}}body{{margin:0;background:#101c31;color:#f1f7ff;font:16px/1.5 system-ui}}main{{max-width:1120px;margin:auto;padding:1.5rem 1rem}}h1{{font-size:clamp(2rem,5vw,3rem);margin:.25rem 0}}p,small{{color:#c6d7ed}}.tag,strong{{color:#a5ebdf}}.stats{{display:flex;flex-wrap:wrap;gap:.6rem;margin:.8rem 0}}.stats b,.wrap{{background:#1b304a;border:1px solid #405d7c;border-radius:.65rem;padding:.45rem .7rem}}.wrap{{overflow:auto;padding:0}}table{{min-width:750px;width:100%;border-collapse:collapse;text-align:left}}td,th{{padding:.55rem .65rem;border-bottom:1px solid #415c78;overflow-wrap:anywhere}}th{{background:#263e5a;white-space:nowrap}}.findings th:nth-child(1){{width:17%}}.findings th:nth-child(2){{width:32%}}.findings th:nth-child(3){{width:12%}}h2{{margin:.8rem 0 .35rem}}
-</style></head><body><main><div class="tag">Advertools extension · Offline JSON-LD checks</div><h1>SEO Structured Data Coverage</h1><div class="stats"><b>{'BLOCKED' if not r['passed'] else 'PASS' if r['compared'] and not r['excluded_pairs'] else 'REVIEW'}</b><b>{r['compared']}/{r['matched']} URL pairs compared</b><b>{r['losses']} confirmed coverage losses</b><b>Script errors {r['baseline_script_errors']} → {r['current_script_errors']}</b></div><p>{len(r['baseline_only'])} baseline-only and {len(r['current_only'])} current-only URLs excluded. Parse errors and non-200 pairs are not counted as losses.</p><h2>Matched coverage by template</h2><small>Baseline → current. Complete means one object contains all selected fields.</small><div class="wrap" role="region" aria-label="Coverage matrix" tabindex="0"><table><thead><tr><th>Template</th><th>Type</th><th>Compared URLs</th><th>Type on page</th><th>Complete on page</th></tr></thead><tbody>{matrix}</tbody></table></div><h2>Review findings</h2><small>Showing {min(len(r['findings']),limit)} of {len(r['findings'])}; full results in JSON.</small><div class="wrap" role="region" aria-label="Review findings" tabindex="0"><table class="findings"><thead><tr><th>Finding</th><th>URL</th><th>Type</th><th>Detail</th></tr></thead><tbody>{issues}</tbody></table></div><p>Checks only the types and fields you selected. It does not validate the full schema, content quality or Google's rich-result eligibility.</p></main></body></html>'''
+</style></head><body><main><div class="tag">Advertools extension · Offline JSON-LD checks</div><h1>SEO Structured Data Coverage</h1><div class="stats"><b>{'BLOCKED' if not r['passed'] else 'PASS' if r['compared'] and not r['excluded_pairs'] else 'REVIEW'}</b><b>{r['compared']}/{r['matched']} URL pairs compared</b><b>{r['losses']} confirmed coverage losses</b><b>Script errors {r['baseline_script_errors']} → {r['current_script_errors']}</b></div><p>{len(r['baseline_only'])} baseline-only and {len(r['current_only'])} current-only URLs excluded. Missing captures, parse errors and non-200 pairs are not counted as losses.</p><h2>Matched coverage by template</h2><small>Baseline → current. Complete means one object contains all selected fields.</small><div class="wrap" role="region" aria-label="Coverage matrix" tabindex="0"><table><thead><tr><th>Template</th><th>Type</th><th>Compared URLs</th><th>Type on page</th><th>Complete on page</th></tr></thead><tbody>{matrix}</tbody></table></div><h2>Review findings</h2><small>Showing {min(len(r['findings']),limit)} of {len(r['findings'])}; full results in JSON.</small><div class="wrap" role="region" aria-label="Review findings" tabindex="0"><table class="findings"><thead><tr><th>Finding</th><th>URL</th><th>Type</th><th>Detail</th></tr></thead><tbody>{issues}</tbody></table></div><p>Checks only the types and fields you selected. It does not validate the full schema, content quality or Google's rich-result eligibility.</p></main></body></html>'''
 
 
 def main(argv=None):

@@ -42,6 +42,18 @@ class Coverage(unittest.TestCase):
         values,errs=page(['{"@type":"Product","name":"dupe","name":"again"}','{"@type":"Product","name":NaN}'],RULES);self.assertEqual((values,errs),({},2))
     def test_http_and_template_changes_and_unmatched(self):
         r=self.result([row('a',wrapped(PROD),template='gear'),row('old',wrapped(PROD))],[{'url':BASE+'a','status':404,'schema_nodes':[],'template':'new-template'},row('new',wrapped(PROD))]);self.assertEqual(r['losses'],0);self.assertEqual(r['baseline_only'],[BASE+'old']);self.assertTrue({'template_changed','http_excluded'}<={x['code'] for x in r['findings']})
+    def test_omitted_capture_distinct_from_observed_empty(self):
+        source=[row('known',wrapped(PROD)),row('unavailable',wrapped(PROD)),row('empty',wrapped(PROD))]
+        after=[row('known',wrapped(PROD)),{'url':BASE+'unavailable','status':200},row('empty',[])]
+        result=self.result(source,after,True)
+        self.assertEqual((result['compared'],result['losses'],result['excluded_pairs']),(2,1,1))
+        self.assertEqual([(r['url'],r['code']) for r in result['findings']],
+                         [(BASE+'empty','type_lost'),(BASE+'unavailable','capture_missing')])
+        still_unknown=self.result(source,after[:2]+[row('empty',wrapped(PROD))],True)
+        self.assertFalse(still_unknown['passed'])
+        self.assertEqual(still_unknown['losses'],0)
+        flipped=self.result(after,source,True)
+        self.assertTrue(any(r['code']=='capture_missing' and 'baseline' in r['detail'] for r in flipped['findings']))
     def test_malformed_capture_and_no_overwriting(self):
         p=save(self.p/'crawl.jsonl',[{'url':BASE+'gear','status':200,'jsonld_@type':'Product'}]);
         with self.assertRaisesRegex(ValueError,'Re-export'):load(p,RULES)
