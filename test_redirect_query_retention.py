@@ -26,6 +26,12 @@ class RedirectReview(unittest.TestCase):
     def test_no_redirect_is_not_a_pass(self):
         a=audit({"code":"DIRECT", "start":"https://a.example/?x=1", "hops":[{"status":200}]})
         self.assertEqual((a["state"],a["verdict"]),("no_redirect_observed","unknown"))
+    def test_explicit_empty_query_clears_without_queryless_fragment_inheritance(self):
+        for location in ('?', '?#tail', '/old?', '//a.example/old?'):
+            a=audit({'code':'CLEAR','start':'https://a.example/old?ref=demo','drop':['ref'],'hops':[{'status':302,'location':location},{'status':200}]})
+            self.assertEqual((a['state'],a['verdict']),('complete','pass'))
+        a=audit({'code':'KEEP','start':'https://a.example/old?x=1','keep':['x'],'hops':[{'status':302,'location':'?'},{'status':200}]})
+        self.assertEqual(a['hops'][0]['issues'][0]['missing_values'],1)
     def test_fragment_only_repeat_is_loop(self):
         a=audit({'code':'LOOP','start':'https://a.example/?x=1','hops':[{'status':301,'location':'#note'}]})
         self.assertEqual((a['state'],a['verdict']),('loop','unknown'))

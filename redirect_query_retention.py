@@ -18,6 +18,16 @@ def normalize(raw):
     return urlunsplit((p.scheme,host,p.path or '/',p.query,''))
 
 
+def resolve_location(current, location):
+    location=location.strip()
+    joined=urljoin(current,location)
+    # urllib can inherit the old query for a query-only reference with an empty query.
+    if location.partition('#')[0].endswith('?') and not location.partition('#')[0].partition('?')[2]:
+        parts=urlsplit(joined)
+        joined=urlunsplit((parts.scheme,parts.netloc,parts.path,'',parts.fragment))
+    return normalize(joined)
+
+
 def query(raw):
     text=urlsplit(raw).query
     if re.search(r'%(?![0-9a-fA-F]{2})',text):raise ValueError('Malformed query encoding.')
@@ -49,7 +59,7 @@ def audit(case):
             dest=hop.get('location')
             if not isinstance(dest,str) or not dest.strip():event['reason']='Location missing';break
             try:
-                target=normalize(urljoin(current,dest.strip())); event['issues']=compare(initial,target,keep,drop)
+                target=resolve_location(current,dest); event['issues']=compare(initial,target,keep,drop)
             except (ValueError,UnicodeError):event['reason']='Unusable Location or query encoding';break
             if target in seen:event['reason']='Repeated URL in redirect chain';result['state']='loop';break
             seen.add(target);current=target
