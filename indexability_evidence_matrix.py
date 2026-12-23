@@ -38,7 +38,10 @@ class SavedHead(HTMLParser):
         if tag=='head' and not self.complete:self.head=True
         elif tag=='body' and self.head:self.handle_endtag('head')
         if self.head and tag=='meta':
-            values=dict(attrs);name=(values.get('name') or '').strip().lower()
+            # The HTML tokenizer keeps the first occurrence of each attribute.
+            values={}
+            for key,value in attrs:values.setdefault(key,value)
+            name=(values.get('name') or '').strip().lower()
             if name in {'robots',self.agent}:
                 self.tags.setdefault(name,set()).update(directive_set(values.get('content') or ''))
     def handle_endtag(self,tag):

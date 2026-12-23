@@ -42,3 +42,23 @@ class MatrixTests(unittest.TestCase):
         self.put('<head>')
         with contextlib.redirect_stdout(io.StringIO()) as p:
             self.assertEqual(main([str(m),'--strict']),0);self.assertEqual(json.loads(p.getvalue())['counts'],{'evidence_incomplete':1})
+
+
+class DuplicateMetaTests(unittest.TestCase):
+    def test_content_duplicate_keeps_first_and_handles_case(self):
+        from indexability_evidence_matrix import SavedHead
+        for first,second in [('index','noindex'),('noindex','index')]:
+            with self.subTest(first=first):
+                parser=SavedHead('googlebot')
+                parser.feed(f'<head><meta name=robots content={first} CONTENT={second}></head>')
+                self.assertEqual(parser.tags,{'robots':{first}})
+    def test_first_name_or_valueless_attribute_does_not_fall_through(self):
+        from indexability_evidence_matrix import SavedHead
+        cases=[('name=robots NAME=other content=noindex',{'robots':{'noindex'}}),
+               ('name=other NAME=robots content=noindex',{}),
+               ('name content=noindex NAME=robots',{}),
+               ('name=robots content CONTENT=noindex',{'robots':set()})]
+        for attrs,expected in cases:
+            with self.subTest(attrs=attrs):
+                parser=SavedHead('googlebot');parser.feed(f'<head><meta {attrs}></head>')
+                self.assertEqual(parser.tags,expected)
